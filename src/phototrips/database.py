@@ -24,6 +24,8 @@ CREATE INDEX IF NOT EXISTS idx_review_operations_run ON review_operations(analys
 CREATE TABLE IF NOT EXISTS clock_diagnostics (analysis_run_id INTEGER NOT NULL REFERENCES analysis_runs(id), device_key TEXT NOT NULL, sample_count INTEGER NOT NULL, median_offset_minutes REAL, status TEXT NOT NULL, evidence_json TEXT NOT NULL, PRIMARY KEY(analysis_run_id,device_key));
 CREATE TABLE IF NOT EXISTS story_preferences (event_id INTEGER PRIMARY KEY REFERENCES events(id), title TEXT, subtitle TEXT, note TEXT, cover_asset_id INTEGER REFERENCES assets(id), updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS asset_preferences (asset_id INTEGER PRIMARY KEY REFERENCES assets(id), favorite INTEGER NOT NULL DEFAULT 0, hidden_from_story INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS asset_quality (sha256 TEXT NOT NULL, algorithm_version TEXT NOT NULL, sharpness REAL NOT NULL, exposure REAL NOT NULL, mean_luminance REAL NOT NULL, clipped_dark REAL NOT NULL, clipped_bright REAL NOT NULL, entropy REAL NOT NULL, perceptual_hash TEXT NOT NULL, analyzed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(sha256,algorithm_version));
+CREATE TABLE IF NOT EXISTS asset_quality_failures (sha256 TEXT NOT NULL, algorithm_version TEXT NOT NULL, reason TEXT NOT NULL, analyzed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(sha256,algorithm_version));
 """
 
 class InventoryDatabase:

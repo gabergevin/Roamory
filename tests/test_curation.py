@@ -35,6 +35,12 @@ class CurationTests(unittest.TestCase):
         self.assertIn(2, selected)
         self.assertNotIn(6, selected)
 
+    def test_near_identical_burst_frames_are_suppressed(self):
+        first=self.asset(1,1,perceptual_hash="0000000000000000")
+        second=self.asset(2,1,perceptual_hash="0000000000000001",capture_time_normalized="2025-04-01T01:01:00")
+        third=self.asset(3,2,perceptual_hash="ffffffffffffffff")
+        self.assertEqual([1,3],curate_representatives([first,second,third],10))
+
 
 if __name__ == "__main__":
     unittest.main()

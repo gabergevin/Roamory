@@ -14,6 +14,7 @@ from .service import scan_library
 from .analysis import analyze_database
 from .scanner import MetadataExtractor
 from .curation import curate_representatives
+from .quality import QUALITY_VERSION, analyze_library
 
 STATIC = Path(__file__).with_name("static")
 
@@ -60,6 +61,7 @@ class PhotoTripsHandler(BaseHTTPRequestHandler):
         if path == "/api/reviews/undo": return self._undo_review()
         if path == "/api/index/start": return self._start_index()
         if path == "/api/analyze-range": return self._analyze_range()
+        if path == "/api/quality/start": return self._start_quality()
         if path == "/api/story/preferences": return self._save_story_preferences()
         if path == "/api/assets/preferences": return self._save_asset_preferences()
         if path != "/api/events/correct": return self._json({"error":"not found"},404)
@@ -100,6 +102,15 @@ class PhotoTripsHandler(BaseHTTPRequestHandler):
             return self._json({"error":"Trip analysis failed safely. See the PhotoTrips log for details."},500)
         logger.info("trip analysis complete run=%s located_assets=%s trips=%s",result["analysis_run_id"],result["located_asset_count"],result["trip_count"])
         return self._json(result,201)
+    def _start_quality(self):
+        if self.server.job_snapshot()["state"]=="running":return self._json({"error":"another library job is already running"},409)
+        self.server.update_job(state="running",stage="quality",current=0,total=0,started_epoch=time.time(),elapsed_seconds=0,message="Preparing photo quality analysis",error=None,result=None)
+        def work():
+            try:
+                result=analyze_library(self.server.database,self.server.thumbnails,progress=lambda **values:self.server.update_job(**values));self.server.update_job(state="complete",stage="quality-complete",result=result,message="Trip highlights improved")
+            except Exception as error:
+                logging.getLogger("phototrips").exception("quality analysis failed");self.server.update_job(state="failed",stage="failed",error=str(error),message="Quality analysis stopped safely")
+        threading.Thread(target=work,name="phototrips-quality",daemon=True).start();return self._json({"started":True,"algorithm_version":QUALITY_VERSION},202)
     def _payload(self): return json.loads(self.rfile.read(int(self.headers.get("Content-Length","0"))))
     def _save_story_preferences(self):
         try:
@@ -178,7 +189,7 @@ class PhotoTripsHandler(BaseHTTPRequestHandler):
                     row["centroid_latitude"],row["centroid_longitude"]=geo[0],geo[1]
                     observed=db.execute("SELECT min(a.capture_time_normalized),max(a.capture_time_normalized),count(DISTINCT substr(a.capture_time_normalized,1,10)) FROM event_assets ea JOIN assets a ON a.id=ea.asset_id WHERE ea.event_id=? AND a.capture_time_normalized IS NOT NULL",(row["id"],)).fetchone()
                     row["observed"]={"first":observed[0],"last":observed[1],"days_with_media":observed[2]}
-                    candidates=[dict(asset) for asset in db.execute("SELECT a.id,a.filename,a.media_type,a.capture_time_normalized,a.sha256,a.width,a.height,a.software,a.metadata_quality_score,a.gps_latitude,coalesce(p.favorite,0) favorite,coalesce(p.hidden_from_story,0) hidden_from_story FROM event_assets ea JOIN assets a ON a.id=ea.asset_id LEFT JOIN asset_preferences p ON p.asset_id=a.id WHERE ea.event_id=? ORDER BY a.capture_time_normalized,ea.asset_id",(row["id"],))]
+                    candidates=[dict(asset) for asset in db.execute("SELECT a.id,a.filename,a.media_type,a.capture_time_normalized,a.sha256,a.width,a.height,a.software,a.metadata_quality_score,a.gps_latitude,coalesce(p.favorite,0) favorite,coalesce(p.hidden_from_story,0) hidden_from_story,q.sharpness,q.exposure,q.perceptual_hash FROM event_assets ea JOIN assets a ON a.id=ea.asset_id LEFT JOIN asset_preferences p ON p.asset_id=a.id LEFT JOIN asset_quality q ON q.sha256=a.sha256 AND q.algorithm_version=? WHERE ea.event_id=? ORDER BY a.capture_time_normalized,ea.asset_id",(QUALITY_VERSION,row["id"]))]
                     gallery=curate_representatives(candidates,12)
                     if story and story[3] in [candidate["id"] for candidate in candidates]:gallery=[story[3]]+[value for value in gallery if value!=story[3]]
                     if gallery:

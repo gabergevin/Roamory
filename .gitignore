@@ -16,3 +16,4 @@ backtest/
 *.log
 .pytest_cache/
 .coverage
+.quality-benchmark-*/

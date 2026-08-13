@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 
 
 def _score(asset: Mapping) -> float:
@@ -14,6 +15,8 @@ def _score(asset: Mapping) -> float:
     megapixels = min((width * height) / 1_000_000, 12) / 12
     score = float(asset.get("metadata_quality_score") or 0) * 2
     score += megapixels
+    score += float(asset.get("sharpness") or 0) * 1.25
+    score += float(asset.get("exposure") or 0)
     score += 0.25 if asset.get("gps_latitude") is not None else 0
     if "screenshot" in filename or "screen shot" in filename or "screenshot" in software:
         score -= 3
@@ -37,6 +40,20 @@ def curate_representatives(assets: Sequence[Mapping], limit: int = 12) -> list[i
             continue
         if digest:
             seen_hashes.add(digest)
+        visual_hash = asset.get("perceptual_hash")
+        captured = asset.get("capture_time_normalized")
+        if visual_hash and captured:
+            moment = datetime.fromisoformat(captured)
+            redundant = False
+            for previous in reversed(unique[-12:]):
+                previous_hash = previous.get("perceptual_hash")
+                previous_time = previous.get("capture_time_normalized")
+                if not previous_hash or not previous_time or abs((moment-datetime.fromisoformat(previous_time)).total_seconds()) > 120:
+                    continue
+                if (int(visual_hash,16)^int(previous_hash,16)).bit_count() <= 5:
+                    redundant = True;break
+            if redundant:
+                continue
         unique.append(asset)
     if len(unique) <= limit:
         return [int(asset["id"]) for asset in unique]
