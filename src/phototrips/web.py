@@ -13,6 +13,7 @@ from .workbench import compare_event_runs, event_assets
 from .service import scan_library
 from .analysis import analyze_database
 from .scanner import MetadataExtractor
+from .curation import curate_representatives
 
 STATIC = Path(__file__).with_name("static")
 
@@ -147,10 +148,10 @@ class PhotoTripsHandler(BaseHTTPRequestHandler):
                 if isinstance(row["id"],int):
                     geo=db.execute("SELECT avg(a.gps_latitude),avg(a.gps_longitude) FROM event_assets ea JOIN assets a ON a.id=ea.asset_id WHERE ea.event_id=? AND a.gps_latitude IS NOT NULL AND a.gps_longitude IS NOT NULL",(row["id"],)).fetchone()
                     row["centroid_latitude"],row["centroid_longitude"]=geo[0],geo[1]
-                    candidates=[asset[0] for asset in db.execute("SELECT ea.asset_id FROM event_assets ea JOIN assets a ON a.id=ea.asset_id WHERE ea.event_id=? AND a.media_type='image' ORDER BY a.capture_time_normalized,ea.asset_id",(row["id"],))]
-                    if candidates:
-                        sample_count=min(5,len(candidates)); indexes=sorted(set(round(i*(len(candidates)-1)/max(sample_count-1,1)) for i in range(sample_count)))
-                        gallery=[candidates[index] for index in indexes];row["gallery_urls"]=[f"/api/thumbnails/{asset_id}" for asset_id in gallery];row["thumbnail_url"]=row["gallery_urls"][len(row["gallery_urls"])//2]
+                    candidates=[dict(asset) for asset in db.execute("SELECT a.id,a.filename,a.media_type,a.capture_time_normalized,a.sha256,a.width,a.height,a.software,a.metadata_quality_score,a.gps_latitude FROM event_assets ea JOIN assets a ON a.id=ea.asset_id WHERE ea.event_id=? ORDER BY a.capture_time_normalized,ea.asset_id",(row["id"],))]
+                    gallery=curate_representatives(candidates,12)
+                    if gallery:
+                        row["gallery_asset_ids"]=gallery;row["gallery_urls"]=[f"/api/thumbnails/{asset_id}" for asset_id in gallery];row["thumbnail_url"]=row["gallery_urls"][len(row["gallery_urls"])//2];row["curation"]={"method":"time-balanced-v1","local":True,"explainable":True}
                     else: row["thumbnail_url"]=None
             return self._json({"runs": runs, "selected_run_id":selected, "events": rows, "reviews":operation_history(db,selected)})
         finally: db.close()
