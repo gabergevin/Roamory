@@ -119,8 +119,10 @@ class PhotoTripsHandler(BaseHTTPRequestHandler):
         except (KeyError,ValueError,TypeError,json.JSONDecodeError):return self._json({"error":"invalid photo preferences"},400)
         db=sqlite3.connect(self.server.database)
         try:
-            if not db.execute("SELECT 1 FROM assets WHERE id=?",(asset_id,)).fetchone():return self._json({"error":"photo not found"},404)
-            db.execute("INSERT INTO asset_preferences(asset_id,favorite,hidden_from_story) VALUES(?,?,?) ON CONFLICT(asset_id) DO UPDATE SET favorite=excluded.favorite,hidden_from_story=excluded.hidden_from_story,updated_at=CURRENT_TIMESTAMP",(asset_id,favorite,hidden));db.commit()
+            asset=db.execute("SELECT sha256 FROM assets WHERE id=?",(asset_id,)).fetchone()
+            if not asset:return self._json({"error":"photo not found"},404)
+            matching=[row[0] for row in db.execute("SELECT id FROM assets WHERE sha256=?",(asset[0],))]
+            db.executemany("INSERT INTO asset_preferences(asset_id,favorite,hidden_from_story) VALUES(?,?,?) ON CONFLICT(asset_id) DO UPDATE SET favorite=excluded.favorite,hidden_from_story=excluded.hidden_from_story,updated_at=CURRENT_TIMESTAMP",[(value,favorite,hidden) for value in matching]);db.commit()
         finally:db.close()
         return self._json({"saved":True,"asset_id":asset_id,"favorite":bool(favorite),"hidden_from_story":bool(hidden)})
     def _add_review(self):

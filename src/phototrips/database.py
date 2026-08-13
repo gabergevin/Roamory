@@ -35,6 +35,7 @@ class InventoryDatabase:
         columns = "scan_id source_path filename extension media_type file_size modified_time sha256 extraction_engine mime_type width height duration_seconds capture_time_original capture_time_normalized timestamp_source timestamp_confidence gps_latitude gps_longitude gps_altitude camera_make camera_model lens software content_identifier metadata_quality_score raw_metadata_json".split()
         rows = [(scan_id, str(r.source_path), r.source_path.name, r.extension, r.media_type, r.file_size, r.modified_time, r.sha256, r.extraction_engine, r.mime_type, r.width, r.height, r.duration_seconds, r.capture_time_original, r.capture_time_normalized, r.timestamp_source, r.timestamp_confidence, r.gps_latitude, r.gps_longitude, r.gps_altitude, r.camera_make, r.camera_model, r.lens, r.software, r.content_identifier, r.metadata_quality_score, json.dumps(r.raw_metadata, ensure_ascii=False, default=str)) for r in records]
         self.connection.executemany(f"INSERT INTO assets ({','.join(columns)}) VALUES ({','.join('?' for _ in columns)})", rows)
+        self.connection.execute("INSERT OR IGNORE INTO asset_preferences(asset_id,favorite,hidden_from_story) SELECT fresh.id,old_pref.favorite,old_pref.hidden_from_story FROM assets fresh JOIN assets old ON old.sha256=fresh.sha256 JOIN asset_preferences old_pref ON old_pref.asset_id=old.id WHERE fresh.scan_id=?",(scan_id,))
     def add_unsupported(self, scan_id: int, paths: list[Path]): self.connection.executemany("INSERT INTO unsupported_files VALUES (?, ?, ?)", [(scan_id, str(p.resolve()), p.suffix.lower()) for p in paths])
     def reusable(self, path: Path, file_size: int, modified_time: str, engine: str) -> AssetRecord | None:
         row = self.connection.execute("SELECT record_json FROM asset_cache WHERE source_path=? AND file_size=? AND modified_time=? AND extraction_engine=?", (str(path.resolve()), file_size, modified_time, engine)).fetchone()
@@ -81,5 +82,12 @@ class InventoryDatabase:
             event_id = int(event_cursor.lastrowid)
             self.connection.executemany("INSERT INTO event_assets VALUES (?, ?, ?, ?)", [(event_id, asset_id, event.confidence, json.dumps(event.evidence, ensure_ascii=False)) for asset_id in event.asset_ids])
             for child in event.children: insert(child, event_id)
-        for proposal in proposals: insert(proposal)
+            return event_id
+        for proposal in proposals:
+            event_id=insert(proposal)
+            previous=self.connection.execute("SELECT p.title,p.subtitle,p.note,p.cover_asset_id FROM story_preferences p JOIN events old ON old.id=p.event_id WHERE old.analysis_run_id<>? AND old.parent_event_id IS NULL AND old.proposed_name=? AND date(old.start_time)=date(?) AND date(old.end_time)=date(?) ORDER BY p.updated_at DESC LIMIT 1",(run_id,proposal.proposed_name,proposal.start.isoformat(),proposal.end.isoformat())).fetchone()
+            if previous:
+                cover_sha=self.connection.execute("SELECT sha256 FROM assets WHERE id=?",(previous[3],)).fetchone() if previous[3] else None
+                cover=self.connection.execute("SELECT ea.asset_id FROM event_assets ea JOIN assets a ON a.id=ea.asset_id WHERE ea.event_id=? AND a.sha256=? LIMIT 1",(event_id,cover_sha[0])).fetchone() if cover_sha else None
+                self.connection.execute("INSERT INTO story_preferences(event_id,title,subtitle,note,cover_asset_id) VALUES(?,?,?,?,?)",(event_id,previous[0],previous[1],previous[2],cover[0] if cover else None))
         self.connection.commit(); return run_id

@@ -60,4 +60,13 @@ class WebTests(unittest.TestCase):
                 self.assertEqual("Our Montreal day",event["story"]["title"]);self.assertEqual(asset_id,event["story"]["cover_asset_id"]);self.assertEqual(asset_id,event["gallery_asset_ids"][0])
             finally:server.shutdown();server.server_close();thread.join()
 
+    def test_story_preferences_follow_an_identical_reanalysis(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            database=Path(tmp)/"library.db";db=InventoryDatabase(database);scan_id=db.begin_scan(Path(tmp),"fixture")
+            first=db.save_analysis(scan_id,[EventProposal("travel_episode","Stable trip",datetime(2026,8,10),datetime(2026,8,12),.9,["test"],[],"Canada")]);event_id=db.connection.execute("SELECT id FROM events WHERE analysis_run_id=?",(first,)).fetchone()[0]
+            db.connection.execute("INSERT INTO story_preferences(event_id,title,note) VALUES(?,?,?)",(event_id,"My title","My note"));db.connection.commit()
+            second=db.save_analysis(scan_id,[EventProposal("travel_episode","Stable trip",datetime(2026,8,10),datetime(2026,8,12),.9,["test"],[],"Canada")]);new_event=db.connection.execute("SELECT id FROM events WHERE analysis_run_id=?",(second,)).fetchone()[0]
+            copied=db.connection.execute("SELECT title,note FROM story_preferences WHERE event_id=?",(new_event,)).fetchone();db.close()
+            self.assertEqual(("My title","My note"),copied)
+
 if __name__ == "__main__": unittest.main()
