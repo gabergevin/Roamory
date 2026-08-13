@@ -22,6 +22,8 @@ CREATE TABLE IF NOT EXISTS event_corrections (event_id INTEGER PRIMARY KEY REFER
 CREATE TABLE IF NOT EXISTS review_operations (id INTEGER PRIMARY KEY, analysis_run_id INTEGER NOT NULL REFERENCES analysis_runs(id), operation_type TEXT NOT NULL, payload_json TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, undone_at TEXT);
 CREATE INDEX IF NOT EXISTS idx_review_operations_run ON review_operations(analysis_run_id,id);
 CREATE TABLE IF NOT EXISTS clock_diagnostics (analysis_run_id INTEGER NOT NULL REFERENCES analysis_runs(id), device_key TEXT NOT NULL, sample_count INTEGER NOT NULL, median_offset_minutes REAL, status TEXT NOT NULL, evidence_json TEXT NOT NULL, PRIMARY KEY(analysis_run_id,device_key));
+CREATE TABLE IF NOT EXISTS story_preferences (event_id INTEGER PRIMARY KEY REFERENCES events(id), title TEXT, subtitle TEXT, note TEXT, cover_asset_id INTEGER REFERENCES assets(id), updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS asset_preferences (asset_id INTEGER PRIMARY KEY REFERENCES assets(id), favorite INTEGER NOT NULL DEFAULT 0, hidden_from_story INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 """
 
 class InventoryDatabase:

@@ -27,6 +27,14 @@ class CurationTests(unittest.TestCase):
         self.assertEqual([1], curate_representatives(assets, 5))
         self.assertEqual(curate_representatives(assets, 5), curate_representatives(assets, 5))
 
+    def test_favorites_win_their_time_bucket_and_hidden_photos_are_removed(self):
+        assets = [self.asset(index, index) for index in range(8)]
+        assets[2]["favorite"] = 1
+        assets[6]["hidden_from_story"] = 1
+        selected = curate_representatives(assets, 2)
+        self.assertIn(2, selected)
+        self.assertNotIn(6, selected)
+
 
 if __name__ == "__main__":
     unittest.main()

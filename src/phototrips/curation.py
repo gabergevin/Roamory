@@ -30,7 +30,7 @@ def curate_representatives(assets: Sequence[Mapping], limit: int = 12) -> list[i
     unique = []
     seen_hashes = set()
     for asset in sorted(assets, key=lambda value: (value.get("capture_time_normalized") or "", value["id"])):
-        if asset.get("media_type") != "image":
+        if asset.get("media_type") != "image" or asset.get("hidden_from_story"):
             continue
         digest = asset.get("sha256")
         if digest and digest in seen_hashes:
@@ -46,6 +46,6 @@ def curate_representatives(assets: Sequence[Mapping], limit: int = 12) -> list[i
         start = round(bucket * len(unique) / limit)
         end = max(start + 1, round((bucket + 1) * len(unique) / limit))
         candidates = unique[start:end]
-        best = max(candidates, key=lambda value: (_score(value), -(int(value["id"]))))
+        best = max(candidates, key=lambda value: (bool(value.get("favorite")), _score(value), -(int(value["id"]))))
         selected.append(best)
     return [int(asset["id"]) for asset in selected]

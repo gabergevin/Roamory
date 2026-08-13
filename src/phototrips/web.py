@@ -60,6 +60,8 @@ class PhotoTripsHandler(BaseHTTPRequestHandler):
         if path == "/api/reviews/undo": return self._undo_review()
         if path == "/api/index/start": return self._start_index()
         if path == "/api/analyze-range": return self._analyze_range()
+        if path == "/api/story/preferences": return self._save_story_preferences()
+        if path == "/api/assets/preferences": return self._save_asset_preferences()
         if path != "/api/events/correct": return self._json({"error":"not found"},404)
         try: payload=json.loads(self.rfile.read(int(self.headers.get("Content-Length","0")))); event_id=int(payload["event_id"]); name=payload.get("confirmed_name"); excluded=1 if payload.get("excluded") else 0
         except (ValueError,KeyError,json.JSONDecodeError): return self._json({"error":"invalid request"},400)
@@ -99,6 +101,28 @@ class PhotoTripsHandler(BaseHTTPRequestHandler):
         logger.info("trip analysis complete run=%s located_assets=%s trips=%s",result["analysis_run_id"],result["located_asset_count"],result["trip_count"])
         return self._json(result,201)
     def _payload(self): return json.loads(self.rfile.read(int(self.headers.get("Content-Length","0"))))
+    def _save_story_preferences(self):
+        try:
+            payload=self._payload();event_id=int(payload["event_id"]);cover=payload.get("cover_asset_id");cover=int(cover) if cover is not None else None
+            values=[payload.get(key) for key in ("title","subtitle","note")]
+            values=[value.strip() if isinstance(value,str) else None for value in values]
+        except (KeyError,ValueError,TypeError,json.JSONDecodeError):return self._json({"error":"invalid story preferences"},400)
+        db=sqlite3.connect(self.server.database)
+        try:
+            if not db.execute("SELECT 1 FROM events WHERE id=? AND parent_event_id IS NULL",(event_id,)).fetchone():return self._json({"error":"trip not found"},404)
+            if cover is not None and not db.execute("SELECT 1 FROM event_assets WHERE event_id=? AND asset_id=?",(event_id,cover)).fetchone():return self._json({"error":"cover must belong to this trip"},400)
+            db.execute("INSERT INTO story_preferences(event_id,title,subtitle,note,cover_asset_id) VALUES(?,?,?,?,?) ON CONFLICT(event_id) DO UPDATE SET title=excluded.title,subtitle=excluded.subtitle,note=excluded.note,cover_asset_id=excluded.cover_asset_id,updated_at=CURRENT_TIMESTAMP",(event_id,*values,cover));db.commit()
+        finally:db.close()
+        return self._json({"saved":True,"event_id":event_id})
+    def _save_asset_preferences(self):
+        try:payload=self._payload();asset_id=int(payload["asset_id"]);favorite=1 if payload.get("favorite") else 0;hidden=1 if payload.get("hidden_from_story") else 0
+        except (KeyError,ValueError,TypeError,json.JSONDecodeError):return self._json({"error":"invalid photo preferences"},400)
+        db=sqlite3.connect(self.server.database)
+        try:
+            if not db.execute("SELECT 1 FROM assets WHERE id=?",(asset_id,)).fetchone():return self._json({"error":"photo not found"},404)
+            db.execute("INSERT INTO asset_preferences(asset_id,favorite,hidden_from_story) VALUES(?,?,?) ON CONFLICT(asset_id) DO UPDATE SET favorite=excluded.favorite,hidden_from_story=excluded.hidden_from_story,updated_at=CURRENT_TIMESTAMP",(asset_id,favorite,hidden));db.commit()
+        finally:db.close()
+        return self._json({"saved":True,"asset_id":asset_id,"favorite":bool(favorite),"hidden_from_story":bool(hidden)})
     def _add_review(self):
         try:
             payload=self._payload(); run_id=int(payload["analysis_run_id"]); operation_type=payload["operation_type"]; operation_payload=payload["payload"]
@@ -146,10 +170,13 @@ class PhotoTripsHandler(BaseHTTPRequestHandler):
                 row["evidence"] = json.loads(row.pop("evidence_json"))
                 row["centroid_latitude"],row["centroid_longitude"]=None,None; row["gallery_urls"]=[]
                 if isinstance(row["id"],int):
+                    story=db.execute("SELECT title,subtitle,note,cover_asset_id FROM story_preferences WHERE event_id=?",(row["id"],)).fetchone()
+                    row["story"]={"title":story[0],"subtitle":story[1],"note":story[2],"cover_asset_id":story[3]} if story else {"title":None,"subtitle":None,"note":None,"cover_asset_id":None}
                     geo=db.execute("SELECT avg(a.gps_latitude),avg(a.gps_longitude) FROM event_assets ea JOIN assets a ON a.id=ea.asset_id WHERE ea.event_id=? AND a.gps_latitude IS NOT NULL AND a.gps_longitude IS NOT NULL",(row["id"],)).fetchone()
                     row["centroid_latitude"],row["centroid_longitude"]=geo[0],geo[1]
-                    candidates=[dict(asset) for asset in db.execute("SELECT a.id,a.filename,a.media_type,a.capture_time_normalized,a.sha256,a.width,a.height,a.software,a.metadata_quality_score,a.gps_latitude FROM event_assets ea JOIN assets a ON a.id=ea.asset_id WHERE ea.event_id=? ORDER BY a.capture_time_normalized,ea.asset_id",(row["id"],))]
+                    candidates=[dict(asset) for asset in db.execute("SELECT a.id,a.filename,a.media_type,a.capture_time_normalized,a.sha256,a.width,a.height,a.software,a.metadata_quality_score,a.gps_latitude,coalesce(p.favorite,0) favorite,coalesce(p.hidden_from_story,0) hidden_from_story FROM event_assets ea JOIN assets a ON a.id=ea.asset_id LEFT JOIN asset_preferences p ON p.asset_id=a.id WHERE ea.event_id=? ORDER BY a.capture_time_normalized,ea.asset_id",(row["id"],))]
                     gallery=curate_representatives(candidates,12)
+                    if story and story[3] in [candidate["id"] for candidate in candidates]:gallery=[story[3]]+[value for value in gallery if value!=story[3]]
                     if gallery:
                         row["gallery_asset_ids"]=gallery;row["gallery_urls"]=[f"/api/thumbnails/{asset_id}" for asset_id in gallery];row["thumbnail_url"]=row["gallery_urls"][len(row["gallery_urls"])//2];row["curation"]={"method":"time-balanced-v1","local":True,"explainable":True}
                     else: row["thumbnail_url"]=None

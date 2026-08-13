@@ -1,7 +1,7 @@
 import json, sqlite3, tempfile, threading, unittest
 from datetime import datetime
 from pathlib import Path
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 from PIL import Image
 from phototrips.scanner import MetadataExtractor
 from phototrips.service import scan_library
@@ -42,6 +42,22 @@ class WebTests(unittest.TestCase):
                 self.assertEqual(45.50,event["centroid_latitude"]);self.assertEqual(-73.56,event["centroid_longitude"]);self.assertEqual(1,len(event["gallery_urls"]))
                 with urlopen(f"http://127.0.0.1:{server.server_port}/api/trip-route?event_id={event['id']}") as response: route=json.load(response)
                 self.assertEqual(1,route["point_count"]);self.assertEqual(0,route["privacy"]["network_requests"])
+            finally:server.shutdown();server.server_close();thread.join()
+
+    def test_story_and_photo_preferences_are_persistent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);library=root/"library";library.mkdir();Image.new("RGB",(20,20),"purple").save(library/"favorite.jpg");database=root/"library.db"
+            scan_library(library,database,FakeExtractor());db=InventoryDatabase(database);scan_id=db.connection.execute("SELECT max(id) FROM scans").fetchone()[0];asset_id=db.connection.execute("SELECT min(id) FROM assets").fetchone()[0]
+            db.save_analysis(scan_id,[EventProposal("travel_episode","Proposed",datetime(2026,8,10),datetime(2026,8,10),.9,["test"],[asset_id],"Canada")]);event_id=db.connection.execute("SELECT min(id) FROM events").fetchone()[0];db.close()
+            server=create_server(database,root/"cache");thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+            try:
+                def send(path,payload):
+                    request=Request(f"http://127.0.0.1:{server.server_port}{path}",data=json.dumps(payload).encode(),headers={"Content-Type":"application/json"},method="POST")
+                    with urlopen(request) as response:return json.load(response)
+                self.assertTrue(send("/api/assets/preferences",{"asset_id":asset_id,"favorite":True})["favorite"])
+                self.assertTrue(send("/api/story/preferences",{"event_id":event_id,"title":"Our Montreal day","subtitle":"Summer","note":"Family time","cover_asset_id":asset_id})["saved"])
+                with urlopen(f"http://127.0.0.1:{server.server_port}/api/events") as response:event=json.load(response)["events"][0]
+                self.assertEqual("Our Montreal day",event["story"]["title"]);self.assertEqual(asset_id,event["story"]["cover_asset_id"]);self.assertEqual(asset_id,event["gallery_asset_ids"][0])
             finally:server.shutdown();server.server_close();thread.join()
 
 if __name__ == "__main__": unittest.main()
