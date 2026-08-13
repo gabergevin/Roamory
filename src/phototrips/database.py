@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS story_preferences (event_id INTEGER PRIMARY KEY REFER
 CREATE TABLE IF NOT EXISTS asset_preferences (asset_id INTEGER PRIMARY KEY REFERENCES assets(id), favorite INTEGER NOT NULL DEFAULT 0, hidden_from_story INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS asset_quality (sha256 TEXT NOT NULL, algorithm_version TEXT NOT NULL, sharpness REAL NOT NULL, exposure REAL NOT NULL, mean_luminance REAL NOT NULL, clipped_dark REAL NOT NULL, clipped_bright REAL NOT NULL, entropy REAL NOT NULL, perceptual_hash TEXT NOT NULL, analyzed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(sha256,algorithm_version));
 CREATE TABLE IF NOT EXISTS asset_quality_failures (sha256 TEXT NOT NULL, algorithm_version TEXT NOT NULL, reason TEXT NOT NULL, analyzed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(sha256,algorithm_version));
+CREATE TABLE IF NOT EXISTS favorite_file_cache (source_path TEXT PRIMARY KEY, file_size INTEGER NOT NULL, modified_time INTEGER NOT NULL, sha256 TEXT NOT NULL);
 """
 
 class InventoryDatabase:

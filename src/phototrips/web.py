@@ -15,6 +15,7 @@ from .analysis import analyze_database
 from .scanner import MetadataExtractor
 from .curation import curate_representatives
 from .quality import QUALITY_VERSION, analyze_library
+from .favorites import import_favorites
 
 STATIC = Path(__file__).with_name("static")
 
@@ -62,6 +63,7 @@ class PhotoTripsHandler(BaseHTTPRequestHandler):
         if path == "/api/index/start": return self._start_index()
         if path == "/api/analyze-range": return self._analyze_range()
         if path == "/api/quality/start": return self._start_quality()
+        if path == "/api/favorites/start": return self._start_favorites()
         if path == "/api/story/preferences": return self._save_story_preferences()
         if path == "/api/assets/preferences": return self._save_asset_preferences()
         if path != "/api/events/correct": return self._json({"error":"not found"},404)
@@ -111,6 +113,18 @@ class PhotoTripsHandler(BaseHTTPRequestHandler):
             except Exception as error:
                 logging.getLogger("phototrips").exception("quality analysis failed");self.server.update_job(state="failed",stage="failed",error=str(error),message="Quality analysis stopped safely")
         threading.Thread(target=work,name="phototrips-quality",daemon=True).start();return self._json({"started":True,"algorithm_version":QUALITY_VERSION},202)
+    def _start_favorites(self):
+        try:source=Path(self._payload()["source"]).resolve()
+        except (KeyError,TypeError,json.JSONDecodeError):return self._json({"error":"choose a Favorites folder"},400)
+        if not source.is_dir():return self._json({"error":"Favorites folder not found"},400)
+        if self.server.job_snapshot()["state"]=="running":return self._json({"error":"another library job is already running"},409)
+        self.server.update_job(state="running",stage="favorites",current=0,total=0,started_epoch=time.time(),elapsed_seconds=0,message="Preparing Favorites matching",error=None,result=None)
+        def work():
+            try:
+                result=import_favorites(self.server.database,source,progress=lambda **values:self.server.update_job(**values));self.server.update_job(state="complete",stage="favorites-complete",result=result,message="Favorites imported")
+            except Exception as error:
+                logging.getLogger("phototrips").exception("favorites import failed");self.server.update_job(state="failed",stage="failed",error=str(error),message="Favorites import stopped safely")
+        threading.Thread(target=work,name="phototrips-favorites",daemon=True).start();return self._json({"started":True},202)
     def _payload(self): return json.loads(self.rfile.read(int(self.headers.get("Content-Length","0"))))
     def _save_story_preferences(self):
         try:
