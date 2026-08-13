@@ -1,0 +1,15 @@
+{
+  "laurentides": {
+    "trip_names": ["Laurentides"],
+    "root_children": []
+  },
+  "multi_country": {
+    "trip_names": ["Spain & Poland"],
+    "root_children": ["Spain", "Poland"],
+    "poland_cities": ["Kraków", "Warsaw"]
+  },
+  "single_country": {
+    "trip_names": ["Spain"],
+    "root_children": ["Madrid", "Barcelona"]
+  }
+}
