@@ -147,7 +147,7 @@ class PhotoTripsHandler(BaseHTTPRequestHandler):
             total = db.execute("SELECT count(*) FROM assets WHERE scan_id=?", (scan["id"],)).fetchone()[0]
             total_gps = db.execute("SELECT count(*) FROM assets WHERE scan_id=? AND gps_latitude IS NOT NULL AND gps_longitude IS NOT NULL", (scan["id"],)).fetchone()[0]
             dates=db.execute("SELECT min(substr(capture_time_normalized,1,10)),max(substr(capture_time_normalized,1,10)) FROM assets WHERE scan_id=? AND timestamp_confidence>=.5",(scan["id"],)).fetchone()
-            rows = db.execute("SELECT id, filename, media_type, capture_time_normalized, timestamp_confidence, gps_latitude, gps_longitude, metadata_quality_score FROM assets WHERE scan_id=? ORDER BY capture_time_normalized, id LIMIT ? OFFSET ?", (scan["id"], limit, offset)).fetchall()
+            rows = db.execute("SELECT a.id,a.filename,a.media_type,a.capture_time_normalized,a.timestamp_confidence,a.gps_latitude,a.gps_longitude,a.metadata_quality_score,coalesce(p.favorite,0) favorite,coalesce(p.hidden_from_story,0) hidden_from_story FROM assets a LEFT JOIN asset_preferences p ON p.asset_id=a.id WHERE a.scan_id=? ORDER BY a.capture_time_normalized,a.id LIMIT ? OFFSET ?", (scan["id"], limit, offset)).fetchall()
             assets = [dict(row) | {"thumbnail_url": f"/api/thumbnails/{row['id']}"} for row in rows]
             return self._json({"scan": dict(scan), "assets": assets, "total_asset_count": total, "total_gps_count":total_gps,"date_min":dates[0],"date_max":dates[1], "offset": offset, "has_more": offset + len(assets) < total, "privacy": {"source_paths_exposed": False, "external_requests_required": False}})
         finally: db.close()
