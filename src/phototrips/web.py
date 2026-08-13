@@ -174,6 +174,8 @@ class PhotoTripsHandler(BaseHTTPRequestHandler):
                     row["story"]={"title":story[0],"subtitle":story[1],"note":story[2],"cover_asset_id":story[3]} if story else {"title":None,"subtitle":None,"note":None,"cover_asset_id":None}
                     geo=db.execute("SELECT avg(a.gps_latitude),avg(a.gps_longitude) FROM event_assets ea JOIN assets a ON a.id=ea.asset_id WHERE ea.event_id=? AND a.gps_latitude IS NOT NULL AND a.gps_longitude IS NOT NULL",(row["id"],)).fetchone()
                     row["centroid_latitude"],row["centroid_longitude"]=geo[0],geo[1]
+                    observed=db.execute("SELECT min(a.capture_time_normalized),max(a.capture_time_normalized),count(DISTINCT substr(a.capture_time_normalized,1,10)) FROM event_assets ea JOIN assets a ON a.id=ea.asset_id WHERE ea.event_id=? AND a.capture_time_normalized IS NOT NULL",(row["id"],)).fetchone()
+                    row["observed"]={"first":observed[0],"last":observed[1],"days_with_media":observed[2]}
                     candidates=[dict(asset) for asset in db.execute("SELECT a.id,a.filename,a.media_type,a.capture_time_normalized,a.sha256,a.width,a.height,a.software,a.metadata_quality_score,a.gps_latitude,coalesce(p.favorite,0) favorite,coalesce(p.hidden_from_story,0) hidden_from_story FROM event_assets ea JOIN assets a ON a.id=ea.asset_id LEFT JOIN asset_preferences p ON p.asset_id=a.id WHERE ea.event_id=? ORDER BY a.capture_time_normalized,ea.asset_id",(row["id"],))]
                     gallery=curate_representatives(candidates,12)
                     if story and story[3] in [candidate["id"] for candidate in candidates]:gallery=[story[3]]+[value for value in gallery if value!=story[3]]
