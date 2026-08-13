@@ -32,7 +32,7 @@ def launch(database: Path | None = None, data_root: Path | None = None) -> int:
         try:
             try: import webview
             except ImportError as error: raise RuntimeError("Desktop support is not installed. Install PhotoTrips with the 'desktop' extra.") from error
-            webview.create_window("PhotoTrips", url=url, js_api=DesktopApi(), width=1280, height=820, min_size=(960, 640), background_color="#F3F6F8", text_select=False)
+            webview.create_window("Roamory — Your memories, mapped.", url=url, js_api=DesktopApi(), width=1280, height=820, min_size=(960, 640), background_color="#F3F6F8", text_select=False)
             webview.start(gui="edgechromium", private_mode=True, storage_path=str(paths.cache.parent / "webview"), debug=False)
         finally:
             server.shutdown(); server.server_close(); thread.join(timeout=5); logger.info("desktop session stopped")
