@@ -33,8 +33,9 @@ class ReviewOperationTests(unittest.TestCase):
         add_operation(self.db,self.run,"location",{"event_id":self.prague,"country":"Czechia","city":"Praha","name":"Praha"})
         add_operation(self.db,self.run,"rename",{"event_id":self.root,"name":"Spring in Europe"})
         projection=folder_projection(self.path,self.run)
-        self.assertIn("Spring in Europe",projection["folders"][0]["name"])
-        self.assertEqual("Praha",projection["folders"][0]["children"][0]["name"])
+        self.assertEqual(["Trips","Montreal","Laurentides"],[folder["name"] for folder in projection["folders"]])
+        self.assertIn("Spring in Europe",projection["folders"][0]["children"][0]["name"])
+        self.assertEqual("Praha",projection["folders"][0]["children"][0]["children"][0]["name"])
     def test_merge_rejects_non_siblings(self):
         with self.assertRaises(ValueError): add_operation(self.db,self.run,"merge",{"event_ids":[self.root,self.prague]})
 
