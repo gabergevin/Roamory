@@ -1,0 +1,19 @@
+{
+ "schema":1,
+ "home":{"name":"Paris (repère fictif)","lat":48.8566,"lon":2.3522},
+ "items":[
+ {"id":1,"name":"IMG_0001.jpg","hash":"fixture-001","date":"2026-05-01T13:00:00+02:00","lat":48.8566,"lon":2.3522,"city":"Paris","country":"France"},
+ {"id":2,"name":"IMG_1000.jpg","hash":"fixture-002","date":"2026-05-02T09:00:00+02:00","lat":40.4168,"lon":-3.7038,"city":"Madrid","country":"Espagne"},
+ {"id":3,"name":"IMG_1001.jpg","hash":"fixture-003","date":"2026-05-02T11:00:00+02:00","lat":null,"lon":null},
+ {"id":4,"name":"IMG_1002.jpg","hash":"fixture-004","date":"2026-05-02T13:00:00+02:00","lat":40.42,"lon":-3.7,"city":"Madrid","country":"Espagne"},
+ {"id":5,"name":"IMG_1003.jpg","hash":"fixture-005","date":"2026-05-03T10:00:00+02:00","lat":40.42,"lon":-3.70,"city":"Madrid","country":"Espagne"},
+ {"id":6,"name":"IMG_2000.jpg","hash":"fixture-006","date":"2026-05-04T12:00:00+02:00","lat":41.3874,"lon":2.1686,"city":"Barcelone","country":"Espagne"},
+ {"id":7,"name":"IMG_0002.jpg","hash":"fixture-007","date":"2026-05-05T11:00:00+02:00","lat":48.8566,"lon":2.3522,"city":"Paris","country":"France"},
+ {"id":8,"name":"IMG_1000.jpg","hash":"fixture-008","date":"2026-05-21T10:00:00+02:00","lat":40.4168,"lon":-3.7038,"city":"Madrid","country":"Espagne"},
+ {"id":9,"name":"IMG_1001.jpg","hash":"fixture-009","date":"2026-05-22T10:00:00+02:00","lat":40.42,"lon":-3.7,"city":"Madrid","country":"Espagne"},
+ {"id":10,"name":"IMG_1002-copie.jpg","hash":"fixture-004","date":"2026-05-02T13:00:00+02:00","lat":40.42,"lon":-3.7,"city":"Madrid","country":"Espagne"},
+ {"id":11,"name":"ancienne-photo.png","hash":"fixture-011","date":null,"lat":null,"lon":null},
+ {"id":12,"name":"IMG_4000.jpg","hash":"fixture-012","date":"2026-06-01T13:00:00+02:00","lat":null,"lon":null},
+ {"id":13,"name":"camera-heure-locale.jpg","hash":"fixture-013","date":"2026-05-02T13:30:00","lat":40.42,"lon":-3.7,"city":"Madrid","country":"Espagne"}
+ ]
+}
