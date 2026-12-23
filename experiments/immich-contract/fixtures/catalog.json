@@ -1,0 +1,66 @@
+[
+  {
+    "assets": {
+      "count": 2,
+      "items": [
+        {
+          "id": "10000000-0000-4000-8000-000000000001",
+          "type": "IMAGE",
+          "fileCreatedAt": "2026-06-12T10:00:00Z",
+          "localDateTime": "2026-06-12T11:00:00",
+          "isFavorite": true,
+          "isOffline": false,
+          "isTrashed": false,
+          "exifInfo": {},
+          "originalPath": "/fake-server-path/synthetic-a.jpg",
+          "originalFileName": "synthetic-a.jpg",
+          "people": [
+            {
+              "name": "SYNTHETIC"
+            }
+          ],
+          "checksum": "SYNTHETIC",
+          "token": "NOT-REAL"
+        },
+        {
+          "id": "10000000-0000-4000-8000-000000000002",
+          "type": "VIDEO",
+          "localDateTime": "2026-06-13T11:00:00",
+          "exifInfo": {},
+          "originalPath": "/fake-server-path/synthetic-b.mov",
+          "originalFileName": "synthetic-b.mov"
+        }
+      ],
+      "nextPage": "2",
+      "nextCursor": null
+    }
+  },
+  {
+    "assets": {
+      "count": 1,
+      "items": [
+        {
+          "id": "10000000-0000-4000-8000-000000000001",
+          "type": "IMAGE",
+          "fileCreatedAt": "2026-06-12T10:00:00Z",
+          "localDateTime": "2026-06-12T11:00:00",
+          "isFavorite": true,
+          "isOffline": false,
+          "isTrashed": false,
+          "exifInfo": {},
+          "originalPath": "/fake-server-path/synthetic-a.jpg",
+          "originalFileName": "synthetic-a.jpg",
+          "people": [
+            {
+              "name": "SYNTHETIC"
+            }
+          ],
+          "checksum": "SYNTHETIC",
+          "token": "NOT-REAL"
+        }
+      ],
+      "nextPage": null,
+      "nextCursor": null
+    }
+  }
+]
