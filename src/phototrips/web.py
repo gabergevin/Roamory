@@ -168,7 +168,7 @@ class PhotoTripsHandler(BaseHTTPRequestHandler):
         db = sqlite3.connect(self.server.database)
         try:
             db.row_factory = sqlite3.Row
-            scan = db.execute("SELECT id, source_root, started_at, extraction_engine FROM scans WHERE completed=1 ORDER BY id DESC LIMIT 1").fetchone()
+            scan = db.execute("SELECT id, started_at, extraction_engine FROM scans WHERE completed=1 ORDER BY id DESC LIMIT 1").fetchone()
             if not scan: return self._json({"scan": None, "assets": []})
             limit = min(1000, max(1, int(query.get("limit", ["240"])[0]))); offset = max(0, int(query.get("offset", ["0"])[0]))
             total = db.execute("SELECT count(*) FROM assets WHERE scan_id=?", (scan["id"],)).fetchone()[0]
@@ -205,9 +205,11 @@ class PhotoTripsHandler(BaseHTTPRequestHandler):
                     row["observed"]={"first":observed[0],"last":observed[1],"days_with_media":observed[2]}
                     candidates=[dict(asset) for asset in db.execute("SELECT a.id,a.filename,a.media_type,a.capture_time_normalized,a.sha256,a.width,a.height,a.software,a.metadata_quality_score,a.gps_latitude,coalesce(p.favorite,0) favorite,coalesce(p.hidden_from_story,0) hidden_from_story,q.sharpness,q.exposure,q.perceptual_hash FROM event_assets ea JOIN assets a ON a.id=ea.asset_id LEFT JOIN asset_preferences p ON p.asset_id=a.id LEFT JOIN asset_quality q ON q.sha256=a.sha256 AND q.algorithm_version=? WHERE ea.event_id=? ORDER BY a.capture_time_normalized,ea.asset_id",(QUALITY_VERSION,row["id"]))]
                     gallery=curate_representatives(candidates,12)
-                    if story and story[3] in [candidate["id"] for candidate in candidates]:gallery=[story[3]]+[value for value in gallery if value!=story[3]]
+                    cover=next((candidate["id"] for candidate in candidates if story and candidate["id"]==story[3] and candidate["media_type"]=="image" and not candidate["hidden_from_story"]),None)
+                    if cover is not None:
+                        gallery=([cover]+[value for value in gallery if value!=cover])[:12]
                     if gallery:
-                        row["gallery_asset_ids"]=gallery;row["gallery_urls"]=[f"/api/thumbnails/{asset_id}" for asset_id in gallery];row["thumbnail_url"]=row["gallery_urls"][len(row["gallery_urls"])//2];row["curation"]={"method":"time-balanced-v1","local":True,"explainable":True}
+                        row["gallery_asset_ids"]=gallery;row["gallery_urls"]=[f"/api/thumbnails/{asset_id}" for asset_id in gallery];row["thumbnail_url"]=f"/api/thumbnails/{cover}" if cover is not None else row["gallery_urls"][len(row["gallery_urls"])//2];row["curation"]={"method":"time-balanced-v1","local":True,"explainable":True}
                     else: row["thumbnail_url"]=None
             return self._json({"runs": runs, "selected_run_id":selected, "events": rows, "reviews":operation_history(db,selected)})
         finally: db.close()

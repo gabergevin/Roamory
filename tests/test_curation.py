@@ -42,5 +42,31 @@ class CurationTests(unittest.TestCase):
         self.assertEqual([1,3],curate_representatives([first,second,third],10))
 
 
+    def test_explicit_favorite_wins_visually_redundant_burst(self):
+        first=self.asset(1,1,perceptual_hash="0000000000000000")
+        favorite=self.asset(2,1,favorite=1,perceptual_hash="0000000000000001",capture_time_normalized="2025-04-01T01:01:00")
+        self.assertEqual([2],curate_representatives([first,favorite],10))
+
+    def test_distinct_favorites_are_not_erased_by_burst_deduplication(self):
+        a=self.asset(1,1,favorite=1,perceptual_hash="0000000000000000")
+        b=self.asset(2,1,favorite=1,perceptual_hash="0000000000000001",capture_time_normalized="2025-04-01T01:01:00")
+        self.assertEqual([1,2],curate_representatives([a,b],10))
+
+    def test_exact_duplicate_retains_favorited_instance(self):
+        a=self.asset(1,1,sha256="same")
+        b=self.asset(2,2,sha256="same",favorite=1)
+        self.assertEqual([2],curate_representatives([a,b],10))
+
+    def test_mixed_time_bases_do_not_crash_or_infer_burst(self):
+        a=self.asset(1,1,perceptual_hash="0000000000000000")
+        b=self.asset(2,1,perceptual_hash="0000000000000001",capture_time_normalized="2025-04-01T01:01:00+00:00")
+        self.assertEqual([1,2],curate_representatives([a,b],10))
+
+    def test_known_offsets_use_actual_instant_for_burst_comparison(self):
+        a=self.asset(1,1,perceptual_hash="0000000000000000",capture_time_normalized="2025-04-01T01:00:00+00:00")
+        b=self.asset(2,2,perceptual_hash="0000000000000001",capture_time_normalized="2025-04-01T02:01:00+01:00")
+        self.assertEqual([1],curate_representatives([a,b],10))
+
+
 if __name__ == "__main__":
     unittest.main()
