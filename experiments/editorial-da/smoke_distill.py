@@ -39,5 +39,3 @@ for name,html in [('before',base),('after',src)]:
  (out/(name+'.html')).write_text(html,encoding='utf8')
  (out/(name+'-test.html')).write_text(html.replace('</body>',script+'</body>'),encoding='utf8')
 print('Prepared HTML+test overlays, render with Edge headless as documented')
-
-
