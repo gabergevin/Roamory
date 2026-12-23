@@ -28,6 +28,20 @@ class WebTests(unittest.TestCase):
             try:
                 with urlopen(f"http://127.0.0.1:{server.server_port}/api/library") as response: payload = json.load(response)
                 self.assertEqual(1, len(payload["assets"])); self.assertNotIn("source_path", payload["assets"][0]); self.assertEqual(45.50, payload["assets"][0]["gps_latitude"]); self.assertFalse(payload["privacy"]["external_requests_required"])
+                self.assertFalse(payload["privacy"]["source_paths_exposed"])
+                self.assertEqual({"id","started_at","extraction_engine"},set(payload["scan"]))
+                # Verify the entire serialized response excludes both the source
+                # directory and the individual source file, even when JSON escapes
+                # Windows path separators. Keep the internal DB source intact.
+                source_dir=str(library.resolve())
+                source_file=str((library/"gps.jpg").resolve())
+                serialized=json.dumps(payload,ensure_ascii=False)
+                self.assertNotIn(json.dumps(source_dir,ensure_ascii=False)[1:-1],serialized)
+                self.assertNotIn(json.dumps(source_file,ensure_ascii=False)[1:-1],serialized)
+                internal=sqlite3.connect(db)
+                try:
+                    self.assertEqual(source_dir,internal.execute("SELECT source_root FROM scans WHERE id=?",(payload["scan"]["id"],)).fetchone()[0])
+                finally:internal.close()
                 with urlopen(f"http://127.0.0.1:{server.server_port}/") as response: self.assertIn(b"PhotoTrips", response.read())
             finally: server.shutdown(); server.server_close(); thread.join()
 
@@ -58,6 +72,37 @@ class WebTests(unittest.TestCase):
                 self.assertTrue(send("/api/story/preferences",{"event_id":event_id,"title":"Our Montreal day","subtitle":"Summer","note":"Family time","cover_asset_id":asset_id})["saved"])
                 with urlopen(f"http://127.0.0.1:{server.server_port}/api/events") as response:event=json.load(response)["events"][0]
                 self.assertEqual("Our Montreal day",event["story"]["title"]);self.assertEqual(asset_id,event["story"]["cover_asset_id"]);self.assertEqual(asset_id,event["gallery_asset_ids"][0])
+            finally:server.shutdown();server.server_close();thread.join()
+
+    def test_manual_cover_respects_hide_preference_and_is_actual_thumbnail(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);library=root/"library";library.mkdir()
+            for index,color in enumerate(("red","green","blue")):
+                Image.new("RGB",(20,20),color).save(library/f"synthetic-{index}.jpg")
+            database=root/"library.db"
+            scan_library(library,database,FakeExtractor())
+            db=InventoryDatabase(database)
+            scan_id=db.connection.execute("SELECT max(id) FROM scans").fetchone()[0]
+            assets=[r[0] for r in db.connection.execute("SELECT id FROM assets ORDER BY id")]
+            db.save_analysis(scan_id,[EventProposal("travel_episode","Synthetic",datetime(2026,8,10),datetime(2026,8,10),.9,["test"],assets,"Canada")])
+            event_id=db.connection.execute("SELECT min(id) FROM events").fetchone()[0];db.close()
+            server=create_server(database,root/"cache");thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+            try:
+                base=f"http://127.0.0.1:{server.server_port}"
+                def send(path,payload):
+                    request=Request(base+path,data=json.dumps(payload).encode(),headers={"Content-Type":"application/json"},method="POST")
+                    with urlopen(request) as response:return json.load(response)
+                cover=assets[0]
+                cover_url=f"/api/thumbnails/{cover}"
+                self.assertTrue(send("/api/story/preferences",{"event_id":event_id,"cover_asset_id":cover})["saved"])
+                with urlopen(base+"/api/events") as response:event=json.load(response)["events"][0]
+                self.assertEqual(cover,event["gallery_asset_ids"][0])
+                self.assertEqual(cover_url,event["thumbnail_url"])
+                self.assertTrue(send("/api/assets/preferences",{"asset_id":cover,"hidden_from_story":True})["hidden_from_story"])
+                with urlopen(base+"/api/events") as response:event=json.load(response)["events"][0]
+                self.assertNotIn(cover,event["gallery_asset_ids"])
+                self.assertNotEqual(cover_url,event["thumbnail_url"])
+                self.assertEqual(cover,event["story"]["cover_asset_id"]) # retained preference can be restored by unhide
             finally:server.shutdown();server.server_close();thread.join()
 
     def test_story_preferences_follow_an_identical_reanalysis(self):

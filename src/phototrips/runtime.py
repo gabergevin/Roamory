@@ -53,7 +53,7 @@ def backup_database(database: Path, destination: Path, keep: int = 7) -> Path | 
     destination.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     target = destination / f"phototrips-{stamp}.db"
-    source = sqlite3.connect(f"file:{database.as_posix()}?mode=ro", uri=True)
+    source = sqlite3.connect(f"{database.resolve().as_uri()}?mode=ro", uri=True)
     backup = sqlite3.connect(target)
     try:
         source.backup(backup)

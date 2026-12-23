@@ -15,17 +15,23 @@ from .thumbnails import ThumbnailCache
 QUALITY_VERSION = "thumbnail-signals-v1"
 
 
+def _grayscale_pixels(image: Image.Image) -> list[int]:
+    """Pillow 10/11 use getdata; newer Pillow exposes the same L pixel order."""
+    flattened = getattr(image, "get_flattened_data", None)
+    return list(flattened() if flattened is not None else image.getdata())
+
+
 def measure_image(data: bytes) -> dict:
     with Image.open(io.BytesIO(data)) as image:
         gray = image.convert("L")
-        pixels = list(gray.get_flattened_data())
+        pixels = _grayscale_pixels(gray)
         mean = ImageStat.Stat(gray).mean[0]
         edges = gray.filter(ImageFilter.FIND_EDGES)
         edge_variance = ImageStat.Stat(edges).var[0]
         clipped_dark = sum(value <= 5 for value in pixels) / len(pixels)
         clipped_bright = sum(value >= 250 for value in pixels) / len(pixels)
         sample = gray.resize((9, 8))
-        values = list(sample.get_flattened_data())
+        values = _grayscale_pixels(sample)
         bits = [values[row * 9 + column] > values[row * 9 + column + 1] for row in range(8) for column in range(8)]
         perceptual_hash = f"{sum(int(bit) << index for index, bit in enumerate(bits)):016x}"
         exposure = max(0.0, 1.0 - abs(mean - 127.5) / 127.5 - clipped_dark - clipped_bright)

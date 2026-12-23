@@ -23,37 +23,67 @@ def _score(asset: Mapping) -> float:
     return score
 
 
-def curate_representatives(assets: Sequence[Mapping], limit: int = 12) -> list[int]:
-    """Choose a time-balanced shortlist while suppressing exact duplicates.
+def _chronology(asset: Mapping) -> tuple[str, int]:
+    return (asset.get("capture_time_normalized") or "", int(asset["id"]))
 
-    The result is deterministic so a re-open does not unexpectedly change covers.
+
+def _same_burst(left: Mapping, right: Mapping) -> bool:
+    """Compare only timestamps that share a defensible time basis."""
+    if not left.get("perceptual_hash") or not right.get("perceptual_hash"):
+        return False
+    try:
+        a = datetime.fromisoformat(left.get("capture_time_normalized") or "")
+        b = datetime.fromisoformat(right.get("capture_time_normalized") or "")
+        # A local wall-clock timestamp without an offset is not safely
+        # comparable to an absolute instant. Keep both instead of guessing.
+        if (a.utcoffset() is None) != (b.utcoffset() is None):
+            return False
+        if abs((a - b).total_seconds()) > 120:
+            return False
+        return (int(left["perceptual_hash"], 16) ^ int(right["perceptual_hash"], 16)).bit_count() <= 5
+    except (TypeError, ValueError):
+        return False
+
+
+def curate_representatives(assets: Sequence[Mapping], limit: int = 12) -> list[int]:
+    """Choose a bounded, time-balanced shortlist without overruling favorites.
+
+    Exact byte copies collapse to one representative. Within visually similar
+    bursts, preserve explicit favorites over nonfavorites; keep distinct
+    favorited files as separate candidates. The final gallery size still
+    limits selection, even when there are more favorites than slots.
     """
     if limit < 1:
         return []
-    unique = []
-    seen_hashes = set()
-    for asset in sorted(assets, key=lambda value: (value.get("capture_time_normalized") or "", value["id"])):
+    exact: list[Mapping] = []
+    hash_indexes: dict[str, int] = {}
+    for asset in sorted(assets, key=_chronology):
         if asset.get("media_type") != "image" or asset.get("hidden_from_story"):
             continue
         digest = asset.get("sha256")
-        if digest and digest in seen_hashes:
+        if digest and digest in hash_indexes:
+            index = hash_indexes[digest]
+            if asset.get("favorite") and not exact[index].get("favorite"):
+                exact[index] = asset
             continue
         if digest:
-            seen_hashes.add(digest)
-        visual_hash = asset.get("perceptual_hash")
-        captured = asset.get("capture_time_normalized")
-        if visual_hash and captured:
-            moment = datetime.fromisoformat(captured)
-            redundant = False
-            for previous in reversed(unique[-12:]):
-                previous_hash = previous.get("perceptual_hash")
-                previous_time = previous.get("capture_time_normalized")
-                if not previous_hash or not previous_time or abs((moment-datetime.fromisoformat(previous_time)).total_seconds()) > 120:
-                    continue
-                if (int(visual_hash,16)^int(previous_hash,16)).bit_count() <= 5:
-                    redundant = True;break
-            if redundant:
-                continue
+            hash_indexes[digest] = len(exact)
+        exact.append(asset)
+
+    unique: list[Mapping] = []
+    for asset in sorted(exact, key=_chronology):
+        matching = [
+            index for index in range(max(0, len(unique) - 12), len(unique))
+            if _same_burst(asset, unique[index])
+        ]
+        if matching and not asset.get("favorite"):
+            continue
+        if matching:
+            # A later favorite displaces redundant nonfavorites, but does not
+            # erase a different, explicitly favorited photo.
+            for index in reversed(matching):
+                if not unique[index].get("favorite"):
+                    del unique[index]
         unique.append(asset)
     if len(unique) <= limit:
         return [int(asset["id"]) for asset in unique]
